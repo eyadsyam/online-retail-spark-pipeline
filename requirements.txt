@@ -1,0 +1,4 @@
+# Python packages installed inside the Docker image (on top of Airflow)
+pyspark==4.0.5      # same version as the course labs (Lab 7)
+pandas              # only used to convert the original Excel file to CSV
+openpyxl            # pandas needs it to read .xlsx files
