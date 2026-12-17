@@ -48,7 +48,7 @@ You do not download anything yourself: the first task of the pipeline downloads 
 |---|---|---|---|---|
 | 1 | prepare_data | `src/step1_prepare_data.py` | Downloads the Excel file and converts it to CSV. Splits it into history and one CSV per December day (the live orders). | `data/history`, `data/stream_staging` |
 | 2 | batch_spark_sql | `src/step2_batch_sparksql.py` | Cleans the data (cancelled invoices, missing customer, quantity or price ≤ 0, duplicates). Answers 6 business questions with Spark SQL. Builds the RFM table. | `output/batch/` (Parquet partitioned by month, answers as CSV, RFM) |
-| 3 | train_ml_segments | `src/step3_ml_segments.py` | Runs the Pipeline `VectorAssembler → StandardScaler → KMeans` on Recency, Frequency and Monetary. Tries k = 3..6, picks the best Silhouette, saves the model and names the segments (VIP, Loyal, ...). | `output/ml/` |
+| 3 | train_ml_segments | `src/step3_ml_segments.py` | Runs the Pipeline `VectorAssembler → StandardScaler → KMeans` on Recency, Frequency and Monetary. Tries k = 3..6, picks the best Silhouette, saves the model and names the segments (VIP, Regular, At risk). | `output/ml/` |
 | 4 | streaming_live_orders | `src/step4_streaming.py` | Reads the live order files as a stream. **Query 1:** revenue per country per 1-hour window with a 1-hour watermark (append mode, Parquet sink). **Query 2:** joins every live order with its ML segment (stream-static join), revenue per segment (complete mode, foreachBatch). | `output/stream/` |
 | 5 | report_and_checks | `src/step5_report.py` | Fails the run if an output is missing or empty, then writes a short report. | `output/report/pipeline_report.md` |
 
