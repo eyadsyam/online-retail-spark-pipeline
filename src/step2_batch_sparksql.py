@@ -1,7 +1,7 @@
 """STEP 2 - Batch processing with Spark SQL.
 
 Input : data/history/online_retail_history.csv   (orders before 2011-12-01)
-Output: output/batch/clean_sales     cleaned data as Parquet, partitioned by month
+Output: output/batch/clean_sales     cleaned data (cancelled orders removed) as Parquet, partitioned by month
         output/batch/answers/*       one CSV per business question
         output/batch/customer_rfm    Recency/Frequency/Monetary per customer (input of the ML step)
 """
@@ -74,7 +74,7 @@ QUESTIONS = {
         ORDER BY revenue DESC
         LIMIT 10""",
 
-    # Cancellations are counted on the RAW data (they were removed from "sales")
+    # q6 counts cancellations on the RAW data (cancellation lines are not in "sales")
     "q6_cancellation_rate_by_country": """
         SELECT Country,
                COUNT(DISTINCT InvoiceNo)                                                AS invoices,
@@ -116,17 +116,39 @@ def main():
     job_name(spark, "2. Data quality checks")
     checks.show()
 
+    # Each cancellation removes the latest earlier valid order line for the same
+    # customer, product and quantity.
     clean = spark.sql("""
-        SELECT DISTINCT                                   -- removes exact duplicate lines
-               InvoiceNo, StockCode, TRIM(Description) AS Description,
-               Quantity, InvoiceDate, UnitPrice, CustomerID, Country,
-               ROUND(Quantity * UnitPrice, 2)           AS Revenue,
-               DATE_FORMAT(InvoiceDate, 'yyyy-MM')      AS year_month
-        FROM raw_sales
-        WHERE CustomerID IS NOT NULL                      -- we need the customer for RFM and ML
-          AND InvoiceNo NOT LIKE 'C%'                     -- 'C' = cancelled invoice
-          AND Quantity > 0
-          AND UnitPrice > 0""")
+        WITH valid AS (
+            SELECT DISTINCT                                   -- removes exact duplicate lines
+                   InvoiceNo, StockCode, TRIM(Description) AS Description,
+                   Quantity, InvoiceDate, UnitPrice, CustomerID, Country,
+                   ROUND(Quantity * UnitPrice, 2)           AS Revenue,
+                   DATE_FORMAT(InvoiceDate, 'yyyy-MM')      AS year_month
+            FROM raw_sales
+            WHERE CustomerID IS NOT NULL                      -- we need the customer for RFM and ML
+              AND InvoiceNo NOT LIKE 'C%'                     -- 'C' = cancelled invoice
+              AND Quantity > 0
+              AND UnitPrice > 0
+        ),
+        cancellations AS (       -- each cancellation line, with its quantity made positive
+            SELECT CustomerID, StockCode, -Quantity AS Quantity, InvoiceDate AS cancelled_at
+            FROM raw_sales
+            WHERE InvoiceNo LIKE 'C%' AND CustomerID IS NOT NULL AND Quantity < 0
+        ),
+        cancelled_lines AS (     -- the latest matching order line before each cancellation
+            SELECT c.CustomerID, c.StockCode, c.Quantity, MAX(v.InvoiceDate) AS InvoiceDate
+            FROM cancellations c
+            JOIN valid v
+              ON  v.CustomerID = c.CustomerID AND v.StockCode = c.StockCode
+              AND v.Quantity = c.Quantity     AND v.InvoiceDate <= c.cancelled_at
+            GROUP BY c.CustomerID, c.StockCode, c.Quantity, c.cancelled_at
+        )
+        SELECT v.*
+        FROM valid v
+        LEFT ANTI JOIN cancelled_lines x                   -- keep only lines that were never cancelled
+          ON  v.CustomerID = x.CustomerID AND v.StockCode = x.StockCode
+          AND v.Quantity = x.Quantity     AND v.InvoiceDate = x.InvoiceDate""")
 
     # cache(): the clean table is used by every question below, so keep it in memory
     clean.cache()
@@ -170,7 +192,8 @@ def main():
     print("[batch] physical plan for a one-month query (look for PartitionFilters):")
     one_month.select("InvoiceNo", "Revenue").explain()
 
-    clean.unpersist()
+    if not args.keep_ui:      # with --keep-ui we keep the cache so the Storage tab can show it
+        clean.unpersist()
     finish(spark, args.keep_ui)
 
 

@@ -104,7 +104,8 @@ def main():
     write_single_csv(profile.orderBy(F.desc("avg_spent")), SEGMENTS_PARQUET.parent / "segment_profile")
     print(f"[ml] customer segments saved: {SEGMENTS_PARQUET}")
 
-    data.unpersist()
+    if not args.keep_ui:      # with --keep-ui we keep the cache so the Storage tab can show it
+        data.unpersist()
     finish(spark, args.keep_ui)
 
 
