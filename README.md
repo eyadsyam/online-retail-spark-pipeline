@@ -66,6 +66,8 @@ You do not download anything yourself: the first task of the pipeline downloads 
 5. Who are the 10 best customers?
 6. Which countries cancel the most invoices?
 
+The answers and all other results of a real run are in [docs/RESULTS.md](docs/RESULTS.md).
+
 ## How to run
 
 ### What you need
@@ -124,7 +126,8 @@ While it runs, the Spark UI has a **Structured Streaming** tab with the input ra
 │   └── run_all.py                   runs the 5 steps without Airflow
 ├── docs/
 │   ├── SPARK_UI.md                  what every Spark UI tab shows, for this project
-│   └── DISCUSSION_GUIDE.md          each task explained + likely questions
+│   ├── DISCUSSION_GUIDE.md          each task explained + likely questions
+│   └── RESULTS.md                   the tables of a real run
 ├── Dockerfile                       Airflow 3.4.1 + Java + PySpark 4.0.5
 ├── docker-compose.yml
 └── requirements.txt
